@@ -71,11 +71,23 @@ object ProofDag {
       nodes.values.toSeq
         .filter(node => AnnotationInformationHelpers.isEsa(node.additionalInfo))
         .flatMap(node =>
-          AnnotationInformationHelpers
-            .getSkolemizationInformation(node.additionalInfo)
-            .newSymbols
+          if(AnnotationInformationHelpers.containsRuleStep("skolemize", node.additionalInfo)) {
+            AnnotationInformationHelpers
+              .getSkolemizationInformation(node.additionalInfo)
+              .newSymbols
+          } else {
+            Seq.empty[String]
+          }
         )
         .toSet
+    }
+
+
+    lazy val unhandledESA: Seq[String] = {
+      nodes.values.toSeq
+        .filter(node => AnnotationInformationHelpers.isEsa(node.additionalInfo))
+        .filter(node => !AnnotationInformationHelpers.containsRuleStep("skolemize", node.additionalInfo))
+        .map(_.name)
     }
 
     lazy val oneConnectedFalseRoot: Option[String] = {
@@ -92,7 +104,8 @@ object ProofDag {
         // Perform a depth-first search (DFS) to find all reachable nodes from the false root
         val reachableNodes = dfsInv(falseSink, Set.empty)
         val axs = axioms.toSet
-        val reachableAxioms = reachableNodes.intersect(axs)
+        val conjectures = negatedConjectures.toSet
+        val reachableAxioms = reachableNodes.intersect(axs++conjectures)
         reachableAxioms.nonEmpty
       }).headOption
     }
@@ -104,20 +117,23 @@ object ProofDag {
         AnnotationInformationHelpers.isEsa(node.additionalInfo)
       )
       introducingNodes.foreach { node =>
-        // This believes that every esa node is a skolemization node
-        val skolemInfo =
-          AnnotationInformationHelpers.getSkolemizationInformation(
-            node.additionalInfo
-          );
-        val newSymbols = skolemInfo.newSymbols
-        newSymbols.foreach { sym =>
-          // create an edge to each node that uses this symbol
-          nodes.values.foreach { otherNode =>
-            if (otherNode.name != node.name) {
-              val otherSymbols = otherNode.symbolsWithArity.map(_.name).toSet
-              if (otherSymbols.contains(sym)) {
-                additionalEdges =
-                  additionalEdges :+ Edge(node.name, otherNode.name)
+        val isSkolemStep = AnnotationInformationHelpers
+          .containsRuleStep("skolemize", node.additionalInfo)
+        if(isSkolemStep){
+          val skolemInfo =
+            AnnotationInformationHelpers.getSkolemizationInformation(
+              node.additionalInfo
+            );
+          val newSymbols = skolemInfo.newSymbols
+          newSymbols.foreach { sym =>
+            // create an edge to each node that uses this symbol
+            nodes.values.foreach { otherNode =>
+              if (otherNode.name != node.name) {
+                val otherSymbols = otherNode.symbolsWithArity.map(_.name).toSet
+                if (otherSymbols.contains(sym)) {
+                  additionalEdges =
+                    additionalEdges :+ Edge(node.name, otherNode.name)
+                }
               }
             }
           }
@@ -282,6 +298,7 @@ object ProofDag {
       if (annotations.isDefined) {
         // check if there is a status
         val status = AnnotationInformationHelpers.getStatuses(annotations.get)
+     
         val fileInfo =
           AnnotationInformationHelpers.fileParentInformation(annotations.get)
         if (!assumeThm && status.isEmpty && fileInfo.isEmpty) {

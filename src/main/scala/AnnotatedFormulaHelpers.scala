@@ -75,31 +75,34 @@ object AnnotatedFormulaHelpers {
     }
   }
 
-  def collectVariablesAndCheckIfUnique(
+  def collectVariablesAndCheckIfUniqueExists(
       formula: TPTP.FOF.Formula,
   ): Set[String] = {
     formula match {
       case TPTP.FOF.AtomicFormula(_, args)                    => Set.empty
-      case TPTP.FOF.QuantifiedFormula(quant, variables, body) => {
+      case TPTP.FOF.QuantifiedFormula(TPTP.FOF.?, variables, body) => {
         var varSet = variables.toSet
         if (varSet.size != variables.size) {
           throw new ProofErrorException(
             s"Duplicate variable found in quantifier: ${formula.pretty}"
           )
         }
-        var combined = varSet ++ collectVariablesAndCheckIfUnique(body)
-        if (combined.size != varSet.size + collectVariablesAndCheckIfUnique(body).size) {
+        var combined = varSet ++ collectVariablesAndCheckIfUniqueExists(body)
+        if (combined.size != varSet.size + collectVariablesAndCheckIfUniqueExists(body).size) {
           throw new ProofErrorException(
             s"Duplicate variable found in formula ${formula.pretty}"
           )
         }
         combined
       }
+      case TPTP.FOF.QuantifiedFormula(TPTP.FOF.!, variables, body) => {
+        return collectVariablesAndCheckIfUniqueExists(body)
+      }
       case TPTP.FOF.UnaryFormula(_, body) =>
-        collectVariablesAndCheckIfUnique(body)
+        collectVariablesAndCheckIfUniqueExists(body)
       case TPTP.FOF.BinaryFormula(_, left, right) => {
-        var leftVars = collectVariablesAndCheckIfUnique(left)
-        var rightVars = collectVariablesAndCheckIfUnique(right)
+        var leftVars = collectVariablesAndCheckIfUniqueExists(left)
+        var rightVars = collectVariablesAndCheckIfUniqueExists(right)
         var combined = leftVars ++ rightVars
         if (combined.size != leftVars.size + rightVars.size) {
           throw new ProofErrorException(

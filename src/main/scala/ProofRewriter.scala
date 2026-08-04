@@ -243,6 +243,7 @@ object ProofRewriter {
     val skolemizedVariable = skolemizationInfo.skolemDefinitions.head._1
     val skolemizedFunName = skolemizationInfo.skolemDefinitions.head._2
     val skolemizedFunVars = skolemizationInfo.skolemDefinitions.head._3
+
     val skolemizedParentFormula =
       SkolemizationGeneration.skolemizeFormulaWithSingleVariable(
         parentFormula,

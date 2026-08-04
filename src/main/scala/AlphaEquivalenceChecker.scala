@@ -9,18 +9,38 @@ object AlphaEquivalenceChecker {
       formula2: TPTP.FOF.Formula,
       functionsNeglectingOrder : Set[String] = Set.empty
   ): Boolean = {
-    val renamedFormula1 = renameVariablesFOF(formula1, functionsNeglectingOrder)
-    val renamedFormula2 = renameVariablesFOF(formula2, functionsNeglectingOrder)
-    Logger.println(s"Renamed formula 1: ${renamedFormula1.pretty}")
-    Logger.println(s"Renamed formula 2: ${renamedFormula2.pretty}")
-    renamedFormula1 == renamedFormula2
+    val renamedFormula1 = renameVariablesFOF(flattenQuantifiers(formula1), functionsNeglectingOrder)
+    val renamedFormula2 = renameVariablesFOF(flattenQuantifiers(formula2), functionsNeglectingOrder)
+    Logger.println(s"Renamed formula 1: ${renamedFormula1._1.pretty}")
+    Logger.println(s"Renamed formula 2: ${renamedFormula2._1.pretty}")
+    renamedFormula1._1 == renamedFormula2._1  
   }
 
-  def renameVariablesFOF(formula: TPTP.FOF.Formula, functionsNeglectingOrder: Set[String] = Set.empty): TPTP.FOF.Formula = {
+  def flattenQuantifiers(formula: TPTP.FOF.Formula): TPTP.FOF.Formula = {
+    formula match {
+      case TPTP.FOF.QuantifiedFormula(quantifier, vars, inner) =>
+        val flattenedInner = flattenQuantifiers(inner)
+        flattenedInner match {
+          case TPTP.FOF.QuantifiedFormula(innerQuantifier, innerVars, innerInner) if innerQuantifier == quantifier =>
+            TPTP.FOF.QuantifiedFormula(quantifier, vars ++ innerVars, innerInner)
+          case _ => TPTP.FOF.QuantifiedFormula(quantifier, vars, flattenedInner)
+        }
+      case TPTP.FOF.UnaryFormula(connective, inner) =>
+        TPTP.FOF.UnaryFormula(connective, flattenQuantifiers(inner))
+      case TPTP.FOF.BinaryFormula(connective, left, right) =>
+        TPTP.FOF.BinaryFormula(connective, flattenQuantifiers(left), flattenQuantifiers(right))
+      case _ => formula
+    }
+  }
+
+
+  def renameVariablesFOF(formula: TPTP.FOF.Formula, functionsNeglectingOrder: Set[String] = Set.empty): (TPTP.FOF.Formula, Map[String, String]) = {
     renamingMap = Map.empty
     counter = 0
-    renameVariablesFOFRec(formula, functionsNeglectingOrder)
+    val renamedFormula = renameVariablesFOFRec(formula, functionsNeglectingOrder)
+    (renamedFormula, renamingMap)
   }
+
 
   private def renameVariablesFOFTerm(term: TPTP.FOF.Term, functionsNeglectingOrder: Set[String] = Set.empty): TPTP.FOF.Term = {
     term match {
@@ -64,7 +84,7 @@ object AlphaEquivalenceChecker {
         var newVars = Set.empty[String]
         val oldRenamingMap = renamingMap
         for (v <- vars) {
-          val newName = s"v${counter}"
+          val newName = s"V${counter}"
           counter += 1
           renamingMap = renamingMap + (v -> newName)
           newVars += newName

@@ -288,9 +288,11 @@ object BasicChecks {
           .containsRuleStep("skolemize", node.additionalInfo)
       )
       .foreach(node => {
+        val status = AnnotationInformationHelpers.isEsa(node.additionalInfo)
+        
         val details = AnnotationInformationHelpers
           .getSkolemizationInformation(node.additionalInfo)
-        val status = AnnotationInformationHelpers.isEsa(node.additionalInfo)
+        
         if (!status) {
           throw new ProofErrorException(
             s"Skolemization step ${node.name} does not have status esa"
@@ -328,11 +330,7 @@ object BasicChecks {
             )
         }
 
-        if (!details.newSymbols.toSet.subsetOf(fofFormula.symbols)) {
-          throw new ProofErrorException(
-            s"Not all new symbols in skolemization step ${node.name} are present in the formula: ${fofFormula.pretty}"
-          )
-        }
+     
 
         var fofParent = node.parents.headOption match {
           case Some(parentName) =>
@@ -362,7 +360,7 @@ object BasicChecks {
             )
         }
 
-        AnnotatedFormulaHelpers.collectVariablesAndCheckIfUnique(fofParent)
+        AnnotatedFormulaHelpers.collectVariablesAndCheckIfUniqueExists(fofParent)
 
         if (!AnnotatedFormulaHelpers.checkFormulaIsInNNF(fofParent)) {
           fofParent = AnnotatedFormulaHelpers.transformFormulaToNNF(fofParent)
@@ -370,10 +368,13 @@ object BasicChecks {
         if (!AnnotatedFormulaHelpers.checkFormulaIsInNNF(fofFormula)) {
           fofFormula = AnnotatedFormulaHelpers.transformFormulaToNNF(fofFormula)
         }
+        
         val exQuantVariablesParent = AnnotatedFormulaHelpers
           .collectQuantifiedFormulaVariables(fofParent, TPTP.FOF.?)
         val allQuantVariablesSkol = AnnotatedFormulaHelpers
           .collectQuantifiedFormulaVariables(fofFormula, TPTP.FOF.!)
+        
+        
         Logger.println(
           s"${newSymbolsReferenced} && ${referencedVariablesInSkolemSymbols.subsetOf(allQuantVariablesSkol)} && ${referencedVariablesFromParents.subsetOf(exQuantVariablesParent)}"
         )
@@ -431,7 +432,7 @@ object BasicChecks {
       }
     })
   }
-  
+
 
   def performAllBasicChecks(
       dag: ProofDag.Dag,
@@ -452,6 +453,7 @@ object BasicChecks {
     checkAllNegatedConjectureHaveConjectureParent(dag)
     Logger.println("Checking CTH status only on negated conjectures...")
     checkCTHStatusOnlyOnNegatedConjectures(dag)
+
     Logger.println("Checking connected sinks have false...")
     checkFalseConnectedSinks(dag)
     Logger.println("Checking conjecture is not used as premise...")
@@ -460,8 +462,8 @@ object BasicChecks {
     checkIfEveryAxiomHasFileParentAnnotation(dag, problemFormulas)
     Logger.println("Smoke testing skolemization steps ...")
     checkSkolemizationStepBasics(dag)
-    Logger.println("Checking if every ESA step is supported...")
-    checkESAIsSupported(dag)
+    //Logger.println("Checking if every ESA step is supported...")
+    //checkESAIsSupported(dag)
     Logger.println("Checking if false root reaches axioms...")
     checkFalseRootReachesAxioms(dag)
     Logger.println("Checking if each node has valid status...")

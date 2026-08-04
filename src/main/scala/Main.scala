@@ -356,7 +356,7 @@ object Main {
     (updatedDag, newObligations)
   }
 
-  private def collectTheoremInferences(
+  private def collectATPInferences(
       dag: ProofDag.Dag,
       assumeThm: Boolean
   ): Seq[TPTPProblemGenerator.Inference] = {
@@ -367,7 +367,10 @@ object Main {
       ) && (node.role == "plain")
     }.toSeq
 
-    theoremNodes.map { theoremNode =>
+    val esaNodes = dag.unhandledESA.map(dag.nodes);
+    
+    
+    val thmNodeInfs = theoremNodes.map { theoremNode =>
       val theoremParents = theoremNode.parents.map(dag.nodes)
       TPTPProblemGenerator.Inference(
         theoremNode.name,
@@ -375,6 +378,23 @@ object Main {
         theoremNode.formula
       )
     }
+    val esaNodeInfs = esaNodes.map { esaNode =>
+      val esaParents = esaNode.parents.map(dag.nodes)
+      TPTPProblemGenerator.Inference(
+        esaNode.name,
+        esaParents.map(_.formula),
+        esaNode.formula
+      )
+    }
+    val esaNodeReverseInfs = esaNodes.map { esaNode =>
+      val esaParents = esaNode.parents.map(dag.nodes)
+      TPTPProblemGenerator.Inference(
+        esaNode.name+"_reverse",
+        Seq(esaNode.formula),
+        esaParents.map(_.formula).headOption.getOrElse(throw new ProofUnsureException("ESA node has no parents"))
+      )
+    }
+    return thmNodeInfs ++ esaNodeInfs ++ esaNodeReverseInfs
   }
 
   private def reportNonRefutedNodes(
@@ -480,7 +500,16 @@ object Main {
           problemFormulas = problemFormulas ++ formulas
         }
       }
-
+      //only care about formulas that are actually referenced by axioms in the proof
+      
+      //var problemFormulasReferencedByAxioms = formulaFileInfos
+      //  .filter(_._2 != config.inputProblemFile)
+      //  .map(_._3)
+      //  .distinct
+      //  .flatMap(formulaName =>
+      //    problemFormulas.filter(_.name == formulaName)
+      //  )
+        
       var symbolsInProblemFormulas = problemFormulas.flatMap(f => AnnotatedFormulaHelpers.getSymbolsWithArity(f)).distinct
       symbolsInProblemFormulas = symbolsInProblemFormulas.filter {
         case Func(symbol, arity) => !TPTP.isDollarWord(symbol) && !TPTP.isDollarOrDollarDollarWord(symbol)
@@ -511,8 +540,9 @@ object Main {
       val additionalProofObligations = res._2
 
       Logger.println("Extracting skolemization details from proof DAG...")
+      Logger.println(symbolsInProblemFormulas)
       val skolemFunctionArities =
-        SkolemizationGeneration.checkSkolemizationDetailsAreConsistent(dag)
+        SkolemizationGeneration.checkSkolemizationDetailsAreConsistent(dag, symbolsInProblemFormulas.filter(_.isInstanceOf[Func]).map(_.name).toSet)
 
       if (config.output.nonEmpty) {
         val renderedDagAfterAdditionalObligations = dag.toDot
@@ -538,7 +568,7 @@ object Main {
         }
       }
 
-      val theoremInferences = collectTheoremInferences(dag, config.assumeThm)
+      val theoremInferences = collectATPInferences(dag, config.assumeThm)
       Logger.println(
         s"Checking ${theoremInferences.size} theorem inferences with Vampire..."
       )

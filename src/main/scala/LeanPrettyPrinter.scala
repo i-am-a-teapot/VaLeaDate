@@ -16,12 +16,13 @@ object LeanPrettyPrinter {
     statement match {
       case TPTP.FOF.Logical(formula) => prettyLeanFOFFormula(formula)
     }
-
   def prettyLeanFOFFormula(formula: TPTP.FOF.Formula): String = formula match {
     case TPTP.FOF.AtomicFormula(f, args) =>
       prettyLeanApp(f, args.map(prettyLeanFOFTerm))
     case TPTP.FOF.QuantifiedFormula(q, variables, body) =>
       s"(${prettyLeanFOFQuantifier(q)} ${variables.map(prettyLeanUntypedVariable).mkString(" ")}, ${prettyLeanFOFFormula(body)})"
+    case TPTP.FOF.UnaryFormula(TPTP.FOF.~, TPTP.FOF.Inequality(left, right)) =>
+      s"(${prettyLeanFOFTerm(left)} = ${prettyLeanFOFTerm(right)})"
     case TPTP.FOF.UnaryFormula(connective, body) =>
       s"${prettyLeanFOFUnary(connective)} ${prettyLeanFOFFormula(body)}"
     case TPTP.FOF.BinaryFormula(TPTP.FOF.<~>, left, right) =>

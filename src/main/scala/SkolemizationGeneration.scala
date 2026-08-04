@@ -36,7 +36,20 @@ object SkolemizationGeneration {
         foundVariable.get
       )
     )
-    writer.println(s"    rw [← exists'_eq_exists]")
+    // Get index of which variable in the boundVariables list is the one that is being skolemized
+    val indexOfSkolemizedVariable = foundVariable.get match {
+      case TPTP.FOF.QuantifiedFormula(TPTP.FOF.?, variables, _) =>
+        variables.indexOf(variableToSkolemize)
+      case _ =>
+        throw new ProofErrorException(
+          s"Found variable is not a quantified formula for step $stepName"
+        )
+    }
+    for( i <- 0 until indexOfSkolemizedVariable) {
+      writer.println(s"    args")
+      writer.println(s"    intro x")
+    }
+    writer.println(s"    rewrite [← exists'_eq_exists]")
     writer.println(s"  existspr_prenex at step_${stepName}_Transl'")
     writer.println(s"  simp only [exists'_eq_exists] at step_${stepName}_Transl'")
 
@@ -65,7 +78,7 @@ object SkolemizationGeneration {
     }
     LeanPrettyPrinter.variablesAsTemplates = previousState
     writer.println(
-      s"  have step_$resultStepName : ${LeanPrettyPrinter.prettyLeanFOFFormula(outputFormula)} := by (first | exact step_$resultStepName' | clearExcept step_$resultStepName'; simp_all | clearExcept step_$resultStepName'; grind only)"
+      s"  have step_$resultStepName : ${LeanPrettyPrinter.prettyLeanFOFFormula(outputFormula)} := by (first | exact step_$resultStepName' | clearExcept step_$resultStepName'; simp_all; trivial; | clearExcept step_$resultStepName'; grind only)"
     )
   } 
   
@@ -130,18 +143,34 @@ object SkolemizationGeneration {
     skolemFormula
   }
 
+  def applyRenamingTerm(term: TPTP.FOF.Term, subst: Map[String, String]): TPTP.FOF.Term = {
+    term match {
+      case TPTP.FOF.AtomicTerm(f, args) =>
+        TPTP.FOF.AtomicTerm(f, args.map(arg => applyRenamingTerm(arg, subst)))
+      case TPTP.FOF.NumberTerm(n) => term
+      case TPTP.FOF.Variable(v) =>
+        TPTP.FOF.Variable(subst.getOrElse(v, v));
+      case TPTP.FOF.DistinctObject(str) => term
+    }
+  }
+
   def replaceVarWithTermAndDelQuant(formula: TPTP.FOF.Formula, variable: String, term: FOF.Term): TPTP.FOF.Formula = {
     formula match {
       case TPTP.FOF.AtomicFormula(f, args) =>
         TPTP.FOF.AtomicFormula(f, args.map(arg => replaceVArWithTermAndDelQuant(arg, variable, term)))
       case TPTP.FOF.QuantifiedFormula(q, variables, body) =>
         if (variables.contains(variable)) {
+          val (newBody, renaming) = AlphaEquivalenceChecker.renameVariablesFOF(body)
+          //println(s"Renaming variables in body of quantifier for variable $variable: ${renaming.mkString(", ")}")
+          //println(newBody.pretty)
+          val newTerm = applyRenamingTerm(term, renaming)
+          
           if(variables.size == 1){
             //remove the quantifier
-            replaceVarWithTermAndDelQuant(body, variable, term)
+            replaceVarWithTermAndDelQuant(newBody, renaming.getOrElse(variable, variable), newTerm)
           } else {
             //remove the variable from the quantifier
-            TPTP.FOF.QuantifiedFormula(q, variables.filterNot(_ == variable), replaceVarWithTermAndDelQuant(body, variable, term))
+            TPTP.FOF.QuantifiedFormula(q, variables.filterNot(_ == variable), replaceVarWithTermAndDelQuant(newBody, renaming.getOrElse(variable, variable), newTerm))
           }
         } else {
           TPTP.FOF.QuantifiedFormula(q, variables, replaceVarWithTermAndDelQuant(body, variable, term))
@@ -177,7 +206,8 @@ object SkolemizationGeneration {
   }
 
   def checkSkolemizationDetailsAreConsistent(
-      dag: ProofDag.Dag
+      dag: ProofDag.Dag,
+      symbolsInEnvironment: Set[String]
   ): Map[String, Int] = {
     var skolemFunctionArities = Map.empty[String, Int]
     var skolemFunctionsDefined = Set.empty[String]
@@ -201,6 +231,13 @@ object SkolemizationGeneration {
               s"Skolem function $sym is defined multiple times in the proof DAG"
             )
           }
+
+          if(symbolsInEnvironment.contains(sym)) {
+            throw new ProofErrorException(
+              s"Skolem function $sym is already defined in the environment"
+            )
+          }
+          
           skolemFunctionsDefined += sym
           details.skolemDefinitions.find(_._2 == sym).foreach {
             case (variable, function, args) =>

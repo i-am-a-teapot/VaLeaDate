@@ -186,12 +186,24 @@ final object AnnotationInformationHelpers {
         case Seq(TPTP.MetaFunctionData("inference", args))
             if args.size >= 3 => {
           val statusArg = args(1)
-          val status = gatherKeywordsInTerm(statusArg, Set("status"))
+          val statuses = gatherKeywordsInTerm(statusArg, Set("status"))
             .flatMap { metaFunctionData =>
               inferenceStatus(metaFunctionData)
             }
-            .headOption
-            .getOrElse("")
+          
+          if(statuses.size > 1) {
+            //check if all statuses are the same
+            val distinctStatuses = statuses.distinct
+            if(distinctStatuses.size > 1) {
+              throw new ProofErrorException(
+                s"Expected exactly one status in inference, found ${statuses.length}"
+              )
+            }
+          }
+          val status = statuses.headOption.getOrElse {
+            ""
+          }
+          
           val rule = args(0).data.toSeq
             .flatMap {
               case MetaFunctionData(f, args) => {

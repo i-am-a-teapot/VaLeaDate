@@ -65,6 +65,7 @@ set_option maxRecDepth 100000000""")
             node.additionalInfo
           )
         ) {
+          Logger.println(s"Generating skolemization step for node $nodeName")
           val skolemizationDetails =
             AnnotationInformationHelpers.getSkolemizationInformation(
               node.additionalInfo
@@ -147,8 +148,10 @@ set_option maxRecDepth 100000000""")
         }
       } else if (AnnotationInformationHelpers.isCth(node.additionalInfo)) {
         writer.println(
-          "  apply Classical.byContradiction; intro step_" + nodeName
-        )
+          "  apply Classical.byContradiction; intro step_" + nodeName)
+        //writer.println(
+        //  "  try simp only [not_not, -eq_self, -iff_self] at step_" + nodeName
+        //)
       }
     }
     topologicalSort.lastOption.getOrElse {
@@ -205,9 +208,11 @@ set_option maxRecDepth 100000000""")
     writeLeanSources(writer, sourcesToPrint, dag)
     writeLeanConjecture(writer, dag)
     writer.println(" := by")
-    writer.print("  intro ")
-    sourcesToPrint.foreach { sourceName =>
-      writer.print("step_" + sourceName + " ")
+    if(!sourcesToPrint.isEmpty) {
+      writer.print("  intro ")
+      sourcesToPrint.foreach { sourceName =>
+        writer.print("step_" + sourceName + " ")
+      }
     }
     writer.println("")
     val lastNode = writeLeanProofSteps(writer, dag, usedParents)
